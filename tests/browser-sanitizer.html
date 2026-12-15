@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<title>Markdown sanitizer regression tests</title>
+<h1>Markdown sanitizer regression tests</h1>
+<pre id="report">実行中...</pre>
+<div id="fixture" hidden></div>
+<script type="module">
+import { sanitizeHTML } from '../src/ui.js';
+const fixture = document.querySelector('#fixture');
+const report = document.querySelector('#report');
+const cases = [
+  ['formatting', '<h2>Title</h2><p><strong>Bold</strong></p><pre><code>&lt;tag&gt;</code></pre>', el => el.querySelector('h2')?.textContent === 'Title' && el.querySelector('strong')?.textContent === 'Bold' && el.querySelector('code')?.textContent === '<tag>'],
+  ['active elements', '<script>window.attack=1<\/script><img src=x onerror="window.attack=1"><iframe srcdoc="x"></iframe><svg onload="window.attack=1"></svg><object data=x></object>', el => el.children.length === 0],
+  ['attributes', '<p id="x" style="color:red" onclick="window.attack=1">text</p>', el => el.firstElementChild?.attributes.length === 0],
+  ['links', '<a href="javascript:alert(1)">link</a><a href="https://example.org">external</a>', el => !el.querySelector('a') && el.textContent === 'linkexternal'],
+  ['foreign namespaces', '<math><mtext><img src=x onerror="window.attack=1"></mtext></math><svg><foreignObject><p>foreign</p></foreignObject></svg>', el => !el.querySelector('math,svg,img')],
+  ['tables and lists', '<table><tr><td>1</td></tr></table><ul><li>A</li></ul>', el => el.querySelector('td')?.textContent === '1' && el.querySelector('li')?.textContent === 'A'],
+  ['forms', '<form><input name=x></form><p>safe</p>', el => el.children.length === 1 && el.firstElementChild.localName === 'p']
+];
+let passed = 0;
+const lines = [];
+for (const [name, input, check] of cases) {
+  fixture.replaceChildren(sanitizeHTML(input));
+  const ok = check(fixture) && !window.attack;
+  passed += Number(ok);
+  lines.push(`${ok ? 'PASS' : 'FAIL'} ${name}`);
+}
+fixture.replaceChildren();
+report.textContent = `${lines.join('\n')}\n${passed}/${cases.length} passed`;
+report.dataset.status = passed === cases.length ? 'pass' : 'fail';
+</script>
+</html>

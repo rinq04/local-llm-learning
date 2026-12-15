@@ -1,0 +1,283 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" href="data:,">
+  <title>ローカルLLM プログラミング学習支援ツール</title>
+  
+  <!-- Google Fonts (Premium Typography) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  
+  <!-- CSS Stylesheet -->
+  <link rel="stylesheet" href="./src/styles.css">
+  
+  <!-- Markdown parser; generated HTML is filtered in src/ui.js -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+
+  <!-- メインコンテナ -->
+  <div class="container">
+    
+    <!-- アプリケーションヘッダー -->
+    <header>
+      <div class="brand">
+        <h1>ローカルLLM プログラミング学習支援ツール</h1>
+        <p>Chrome内蔵のローカルAIを活用したプライバシー重視の学習環境</p>
+      </div>
+      
+      <!-- 右上の「利用可否」ステータスボタン -->
+      <div class="status-btn-container">
+        <button id="status-btn" class="status-btn" aria-haspopup="dialog" aria-label="ローカルLLM接続ステータス確認">
+          <span id="status-dot" class="status-dot checking"></span>
+          <span id="status-text">確認中</span>
+        </button>
+      </div>
+    </header>
+
+    <aside id="ai-notice" class="ai-notice" aria-label="AIの回答に関する注意">
+      このAIはChrome内蔵の軽量言語モデル「Gemini Nano」を使用するため、生成する問題・解答・解説に誤りが含まれる可能性があります。自動検証も正確性を完全に保証するものではありません。
+    </aside>
+
+    <!-- モックモード表示バナー -->
+    <div id="mock-banner" class="mock-banner" style="display: none;">
+      <span>💡</span>
+      <span>現在AIを利用できません。練習問題の生成にはChrome Prompt APIの設定が必要です。コード解説のみ模擬回答で動作します。</span>
+    </div>
+
+    <!-- MAIN AREA (動的画面切り替え) -->
+    <main>
+
+      <!-- 1. 最初の画面 (メニュー画面) -->
+      <section id="menu-screen" class="screen active">
+        <div class="card">
+          <h2>メニュー</h2>
+          <p class="card-description">使いたい機能を選んでください</p>
+          
+          <!-- 言語選択 -->
+          <div class="form-group">
+            <label for="lang-select">学習する言語</label>
+            <select id="lang-select" class="form-control" style="max-width: 320px;">
+              <option value="python">Python 🐍</option>
+              <option value="javascript">JavaScript 🟨</option>
+              <option value="php">PHP 🐘</option>
+            </select>
+          </div>
+
+          <!-- 機能選択グリッド -->
+          <div class="menu-grid">
+            <!-- 練習問題を作るカード -->
+            <div class="card menu-card">
+              <div class="menu-card-header">
+                <h3>📝 練習問題を作る</h3>
+                <p>選択したプログラミング言語・レベルに合わせて、AIがコードの実行結果を選ぶ四択問題を自動生成します。回答後に正誤と解説を確認できます。</p>
+              </div>
+              <button id="btn-to-quiz" class="btn btn-primary">この機能を使う</button>
+            </div>
+            
+            <!-- 解説してもらうカード -->
+            <div class="card menu-card">
+              <div class="menu-card-header">
+                <h3>🔍 解説してもらう</h3>
+                <p>理解しづらいコードを貼り付けると、AIが処理の全体像や重要箇所、改善方法などを分かりやすく日本語で解説します。</p>
+              </div>
+              <button id="btn-to-explain" class="btn btn-primary">この機能を使う</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. 「解説してもらう」画面 -->
+      <section id="explain-screen" class="screen">
+        <div class="card">
+          <h2>解説してもらう (<span class="current-lang-text">Python</span>)</h2>
+          <p class="card-description">コードと、細かい要望がある場合入力して、「実行」を押してください。</p>
+          
+          <div id="explain-alert-area"></div>
+
+          <!-- コード入力欄 -->
+          <div class="form-group">
+            <label for="explain-code-input">コードを貼り付け</label>
+            <textarea id="explain-code-input" class="form-control" placeholder="def calc_total(prices):" maxlength="5000" spellcheck="false"></textarea>
+            <div id="explain-char-count-1" class="char-counter">0 / 5000文字</div>
+          </div>
+
+          <!-- 要望入力欄 -->
+          <div class="form-group">
+            <label for="explain-demand-input">要望</label>
+            <textarea id="explain-demand-input" class="form-control" placeholder="初心者向けに、1行ずつ説明してください" maxlength="1000" rows="3" spellcheck="false"></textarea>
+            <div id="explain-char-count-2" class="char-counter">0 / 1000文字</div>
+          </div>
+
+          <!-- 操作ボタン -->
+          <div class="btn-group" style="margin-bottom: 24px;">
+            <button id="btn-explain-submit" class="btn btn-primary">実行</button>
+            <button id="btn-explain-clear" class="btn btn-secondary">入力をクリア</button>
+            <button id="btn-explain-back" class="btn btn-secondary">メニューへ戻る</button>
+          </div>
+
+          <!-- 結果表示エリア -->
+          <div id="explain-result-area" class="result-section" style="display: none;">
+            <div class="result-card">
+              <div class="result-header">
+                <span class="result-title">💡 AIからの解説</span>
+                <div class="btn-group">
+                  <button id="btn-explain-copy" class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">解説をコピー</button>
+                  <button id="btn-explain-regen" class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">もう一度生成</button>
+                </div>
+              </div>
+              <div id="explain-output" class="markdown-content">
+                <!-- ここにMarkdown解析された解説が出力されます -->
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. 「練習問題を作る」画面 -->
+      <section id="quiz-screen" class="screen">
+        <div class="card">
+          <h2>練習問題を作る (<span class="current-lang-text">Python</span>)</h2>
+          <p class="card-description">学習者レベルと勉強したい範囲を入力して、「実行」を押してください。コードを読んで、戻り値を四択から選びましょう。</p>
+
+          <div id="quiz-alert-area"></div>
+
+          <!-- 学習者レベル -->
+          <div class="form-group">
+            <label for="quiz-level-select">学習者レベル</label>
+            <select id="quiz-level-select" class="form-control" style="max-width: 320px;">
+              <option value="初級">初級</option>
+              <option value="中級">中級</option>
+            </select>
+          </div>
+
+          <!-- 勉強したい範囲 -->
+          <div class="form-group">
+            <label for="quiz-scope-input">勉強したい範囲（任意）</label>
+            <input type="text" id="quiz-scope-input" class="form-control" placeholder="例: if文, for文, while文, 関数, リスト" maxlength="200" spellcheck="false">
+            <div id="quiz-char-count-1" class="char-counter">0 / 200文字</div>
+          </div>
+
+          <!-- 操作ボタン -->
+          <div class="btn-group" style="margin-bottom: 24px;">
+            <button id="btn-quiz-submit" class="btn btn-primary">実行</button>
+            <button id="btn-quiz-cancel" class="btn btn-secondary" hidden>生成を中止</button>
+            <button id="btn-quiz-clear" class="btn btn-secondary">設定をクリア</button>
+            <button id="btn-quiz-back" class="btn btn-secondary">メニューへ戻る</button>
+          </div>
+
+          <!-- 結果表示エリア -->
+          <div id="quiz-result-area" class="result-section" style="display: none;">
+            <!-- 問題カード -->
+            <div class="result-card">
+              <div class="result-header">
+                <span class="result-title">📝 問題文</span>
+                <div class="btn-group">
+                  <button id="btn-quiz-copy-problem" class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">問題文をコピー</button>
+                  <button id="btn-quiz-copy" class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">全体をコピー</button>
+                  <button id="btn-quiz-regen" class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">もう一度作成</button>
+                </div>
+              </div>
+              <div id="quiz-problem-output" class="markdown-content">
+                <!-- 問題文 -->
+              </div>
+            </div>
+
+            <fieldset id="quiz-choices" class="quiz-choices" hidden>
+              <legend>答えを1つ選んでください</legend>
+              <div id="quiz-choice-options" class="quiz-choice-options"></div>
+              <p id="quiz-choice-feedback" role="status" aria-live="polite"></p>
+            </fieldset>
+
+            <!-- 段階的ヒント・解答エリア -->
+            <div class="quiz-stage-container">
+              <!-- ヒント -->
+              <div id="quiz-hint-part" class="quiz-part hidden-part">
+                <div class="quiz-part-header">
+                  <span>💡 ヒント</span>
+                  <div class="btn-group">
+                    <button id="btn-quiz-copy-hint" class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.85rem; display: none;">ヒントをコピー</button>
+                    <button id="btn-show-hint" class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.85rem;">ヒントを見る</button>
+                  </div>
+                </div>
+                <div id="quiz-hint-output" class="markdown-content" style="display: none;">
+                  <!-- ヒント本文 -->
+                </div>
+              </div>
+
+              <!-- 解答例と解説 -->
+              <div id="quiz-answer-part" class="quiz-part hidden-part">
+                <div class="quiz-part-header">
+                  <span>🔑 解答例と解説</span>
+                  <div class="btn-group">
+                    <button id="btn-quiz-copy-answer" class="btn btn-secondary" style="padding: 6px 12px; font-size: 0.85rem; display: none;">解答をコピー</button>
+                    <button id="btn-show-answer" class="btn btn-primary" style="padding: 6px 12px; font-size: 0.85rem;">解答を見る</button>
+                  </div>
+                </div>
+                <div id="quiz-answer-output" class="markdown-content" style="display: none;">
+                  <!-- 解答本文 -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- フッター -->
+    <footer>
+      <p>&copy; 2026 Chrome Local LLM Programming Support App. All rights reserved.</p>
+    </footer>
+
+  </div>
+
+  <!-- 利用可否ステータス詳細モーダル -->
+  <div id="status-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3 id="modal-title">接続ステータス詳細</h3>
+        <button id="modal-close-btn" class="close-btn" aria-label="モーダルを閉じる">&times;</button>
+      </div>
+      
+      <p id="modal-status-desc">
+        ローカルLLM Prompt APIの利用可否を確認しています...
+      </p>
+
+      <!-- モデルダウンロードボタン -->
+      <button id="btn-download-model" class="btn btn-primary" style="width: 100%; margin-top: 12px; margin-bottom: 12px; display: none;">モデルをダウンロードする</button>
+
+
+      <div class="status-list">
+        <h4 style="margin-top: 8px; font-size: 0.95rem; font-weight: 700;">状態一覧の定義：</h4>
+        <div class="status-item">
+          <span class="status-dot ready"></span>
+          <div><strong>利用可能</strong>：ローカルLLMが端末で即時利用可能です。</div>
+        </div>
+        <div class="status-item">
+          <span class="status-dot download-required"></span>
+          <div><strong>ダウンロードが必要</strong>：処理開始時にモデルの取得を行います。</div>
+        </div>
+        <div class="status-item">
+          <span class="status-dot downloading"></span>
+          <div><strong>ダウンロード中</strong>：モデルデータを取得しています。</div>
+        </div>
+        <div class="status-item">
+          <span class="status-dot unsupported"></span>
+          <div><strong>この環境では利用できません</strong>：フラグ設定または非対応ブラウザです。</div>
+        </div>
+        <div class="status-item">
+          <span class="status-dot mock"></span>
+          <div><strong>モックAIモード</strong>：擬似応答によるテスト用モードです。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- JavaScript Entry Point -->
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
